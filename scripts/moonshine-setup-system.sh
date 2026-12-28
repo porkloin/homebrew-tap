@@ -48,7 +48,8 @@ OPT_LINK="${BREW_PREFIX}/opt/moonshine"
 regex_escape() { printf '%s' "$1" | sed 's/[][\\.*^$()+?{}|]/\\&/g'; }
 # semanage rejects specs under an equivalency source (e.g. "/var/home /home" on Fedora
 # Atomic, where readlink -f resolves /home to /var/home), so rewrite to the target side.
-selinux_equiv_path() {
+selinux_equiv_path()
+{
   local path=$1 type src dst
   type=$(sed -n 's/^SELINUXTYPE=//p' /etc/selinux/config 2>/dev/null)
   while read -r src dst
@@ -65,7 +66,8 @@ selinux_equiv_path() {
 SELINUX_BIN_FCONTEXT="$(regex_escape "$(selinux_equiv_path "${KEG_ROOT}")")/[^/]+/bin(/.*)?"
 SELINUX_LINK_FCONTEXT="$(regex_escape "$(selinux_equiv_path "${OPT_LINK}")")"
 
-selinux_enabled() {
+selinux_enabled()
+{
   command -v selinuxenabled >/dev/null && selinuxenabled
 }
 
@@ -85,7 +87,8 @@ do
   }
 done
 
-apparmor_enabled() {
+apparmor_enabled()
+{
   [[ -d /sys/kernel/security/apparmor ]] && command -v apparmor_parser >/dev/null
 }
 

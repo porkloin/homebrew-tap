@@ -15,25 +15,15 @@ brew install <formula>
 
 ## moonshine
 
-Needs systemd, glibc 2.39 or newer, and bubblewrap, pipewire, wireplumber and Xwayland from your distro.
-
-After installing, run the root-level setup once:
+Set up after installing:
 
 ```sh
 sudo moonshine-setup-system
 ```
 
-It installs the udev rules, kernel module list, systemd unit, `moonshine` group, polkit rules, Vulkan layer manifest and
-(where AppArmor is used) AppArmor profile, then starts `moonshine@$SUDO_USER.service` and turns on lingering. Run it
-again after an upgrade that changes those files, and after every upgrade on SELinux hosts. To undo it:
+Uninstall:
 
 ```sh
 sudo moonshine-setup-system uninstall
+brew uninstall moonshine
 ```
-
-## Updates
-
-`.github/workflows/bump.yml` checks each formula's repo daily and lands new releases through a pull request, once they
-install and pass their tests. A failed moonshine run usually means the release added or removed files compared to
-`scripts/layouts/moonshine.txt`: update the formula and `scripts/moonshine-setup-system.sh` for them, then run
-`scripts/bump.sh moonshine vX.Y.Z --accept-layout`.

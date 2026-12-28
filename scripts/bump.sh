@@ -1,17 +1,37 @@
 #!/usr/bin/env bash
 # Point Formula/<NAME>.rb at the latest release of its repo (the formula's homepage), or TAG.
 #
-#   scripts/bump.sh NAME [TAG]
+#   scripts/bump.sh NAME [TAG] [--accept-layout]
 #
 # Rewrites the version and sha256 of each prebuilt binary in place, with the hashes from the
 # release's SHA256SUMS. Exits 0 without touching anything when the formula is already current,
 # or when the repo has no release yet, or its binaries aren't all uploaded yet.
 #
+# A formula with a scripts/layouts/<NAME>.txt lists the files its release archive had when the
+# formula was last checked. A new file there usually needs a formula change (a systemd unit or udev
+# rule to install, say), so a different list stops the bump with exit 3. Once the formula handles
+# it, --accept-layout updates the list.
+#
 # Writes version=/changed= to $GITHUB_OUTPUT when run in Actions.
 set -euo pipefail
 
-name="${1:?usage: scripts/bump.sh NAME [TAG]}"
-FORMULA="$(cd "$(dirname "$0")/.." && pwd)/Formula/${name}.rb"
+accept_layout=0
+args=()
+for arg in "$@"
+do
+  if [[ "${arg}" == "--accept-layout" ]]
+  then
+    accept_layout=1
+  else
+    args+=("${arg}")
+  fi
+done
+set -- "${args[@]}"
+
+name="${1:?usage: scripts/bump.sh NAME [TAG] [--accept-layout]}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+FORMULA="${ROOT}/Formula/${name}.rb"
+LAYOUT="${ROOT}/scripts/layouts/${name}.txt"
 REPO="$(sed -nE 's|^  homepage "https://github.com/([^"]+)"|\1|p' "${FORMULA}")"
 
 output()
@@ -42,9 +62,12 @@ fi
 base="https://github.com/${REPO}/releases/download/v${version}"
 sums="$(curl -fsSL --retry 3 "${base}/SHA256SUMS" || true)"
 edits=()
-for arch in aarch64 x86_64
+assets=()
+old_assets="$(sed -nE 's|^ *url ".*/releases/download/v[^/]+/([^"]+)"$|\1|p' "${FORMULA}")"
+while read -r old_asset
 do
-  asset="${name}-linux-${arch}.tar.gz"
+  # Some asset names have the version in them.
+  asset="${old_asset//v${current}/v${version}}"
   sha="$(awk -v f="${asset}" '$2 == f { print $1 }' <<<"${sums}")"
   if [[ ! "${sha}" =~ ^[0-9a-f]{64}$ ]]
   then
@@ -53,12 +76,31 @@ do
     output "changed=false"
     exit 0
   fi
+  assets+=("${asset}")
   # Each url is followed by its sha256.
-  edits+=(-e "\|/${asset}\"\$|,/^ *sha256 /{
+  edits+=(-e "\|/${old_asset}\"\$|,/^ *sha256 /{
     s|^( *url ).*|\1\"${base}/${asset}\"|
     s|^( *sha256 ).*|\1\"${sha}\"|
   }")
-done
+done <<<"${old_assets}"
+
+if [[ -f "${LAYOUT}" ]]
+then
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "${tmp}"' EXIT
+  curl -fsSL --retry 3 -o "${tmp}/${assets[0]}" "${base}/${assets[0]}"
+  tar -tf "${tmp}/${assets[0]}" | sed -E '/\/$/d; s|^[^/]*/||' | LC_ALL=C sort >"${tmp}/files.txt"
+  if [[ "${accept_layout}" -eq 1 ]]
+  then
+    cp "${tmp}/files.txt" "${LAYOUT}"
+  elif ! diff -u "${LAYOUT}" "${tmp}/files.txt" >&2
+  then
+    echo "::error::${name} ${version} changed its file list. Update the formula, then run: scripts/bump.sh ${name} ${tag} --accept-layout"
+    output "changed=false"
+    exit 3
+  fi
+fi
+
 sed -i -E "${edits[@]}" "${FORMULA}"
 echo "${name} ${current} -> ${version}"
 output "changed=true"
